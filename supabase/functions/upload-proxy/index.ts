@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { assertPublicTarget, CredentialError, resolveForwardAuthorization } from "../_shared/resourceCredentials.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -27,13 +28,13 @@ serve(async (req) => {
   try {
     // Get target URL and authorization from headers
     const uploadUrl = req.headers.get('x-upload-url');
-    const uploadAuth = req.headers.get('x-upload-authorization');
+    const suppliedUploadAuth = req.headers.get('x-upload-authorization');
     const contentType = req.headers.get('content-type');
 
     console.log('Upload proxy request received:', {
       method: req.method,
       hasUploadUrl: !!uploadUrl,
-      hasUploadAuth: !!uploadAuth,
+      hasUploadAuth: !!suppliedUploadAuth,
       contentType: contentType,
     });
 
@@ -51,6 +52,23 @@ serve(async (req) => {
         JSON.stringify({ error: 'Invalid upload URL. Must be a valid HTTPS URL.' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
+    }
+
+    // Stored credentials arrive as a reference and are resolved server-side,
+    // only for the origin configured on the owning resource.
+    let uploadAuth: string | null;
+    try {
+      assertPublicTarget(uploadUrl);
+      uploadAuth = await resolveForwardAuthorization(suppliedUploadAuth, uploadUrl);
+    } catch (error) {
+      if (error instanceof CredentialError) {
+        console.warn('Upload proxy refused:', error.message);
+        return new Response(
+          JSON.stringify({ error: error.message }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      throw error;
     }
 
     // Read the raw request body - don't parse FormData, just forward it

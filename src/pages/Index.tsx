@@ -321,7 +321,9 @@ const IndexContent = () => {
                 <div
                   className="relative pr-4"
                   style={{
-                    height: `calc(100dvh - clamp(96px, 15vh, 140px) - (2 * ${verticalRailGap}))`,
+                    height: `calc(100dvh - 120px - (2 * ${verticalRailGap}))`,
+                    minHeight: "240px",
+                    overflowY: "auto",
                   }}
                 >
                   <div className="absolute right-0 top-0 w-px bg-border/60" style={{ bottom: verticalRailGap }} />
@@ -336,7 +338,7 @@ const IndexContent = () => {
             ) : null}
             <main
               key={`${currentStep}-${isVerticalProgress ? "vertical" : "horizontal"}`}
-              className={`glass-card p-8 text-[clamp(11px,1.25vh,14px)] leading-relaxed ${stepTransitionClass}`}
+              className={`glass-card p-8 text-sm leading-relaxed ${stepTransitionClass}`}
             >
             {getCurrentStepName() === "Config" && (
               <DataspaceConfigPage onNext={() => goToStep(getStepIndex("Select Type"))} />

@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
+import { hydrateCredentials } from "../_shared/resourceCredentials.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -660,6 +661,21 @@ const buildSettingsBackup = async (adminClient: SupabaseClientInstance, organiza
     return { data: null, error: 'Failed to export PDC secrets' };
   }
 
+  // The tables only hold masks; the backup carries the real credentials so a
+  // restore (whose INSERTs re-capture them via DB triggers) keeps them working.
+  let pdcConfigs: Record<string, unknown>[];
+  let resources: Record<string, unknown>[];
+  let serviceChains: Record<string, unknown>[];
+  try {
+    [pdcConfigs, resources, serviceChains] = await Promise.all([
+      hydrateCredentials(adminClient, 'dataspace_configs', pdcResult.data ?? []),
+      hydrateCredentials(adminClient, 'dataspace_params', resourcesResult.data ?? []),
+      hydrateCredentials(adminClient, 'service_chains', chainsResult.data ?? []),
+    ]);
+  } catch {
+    return { data: null, error: 'Failed to export stored credentials' };
+  }
+
   const organizationSettings = sanitizeOrganizationSettingsForBackup(
     (orgResult.data?.settings as Record<string, unknown> | null) ?? null,
   );
@@ -688,11 +704,11 @@ const buildSettingsBackup = async (adminClient: SupabaseClientInstance, organiza
       organization_settings: organizationSettings,
       embed_settings: embedSettings,
       pdc: {
-        configs: pdcResult.data ?? [],
+        configs: pdcConfigs,
         bearer_token: secretRow?.bearer_token ?? null,
       },
-      resources: resourcesResult.data ?? [],
-      service_chains: chainsResult.data ?? [],
+      resources,
+      service_chains: serviceChains,
       global_config: globalConfig,
       llm_settings: llmSettings,
       agent_operations: llmSettings,

@@ -36,7 +36,7 @@ const StepIndicator = ({ steps, currentStep, orientation = "horizontal", vertica
                   </div>
                 </div>
                 <span
-                  className={`text-[clamp(10px,1.05vh,12px)] font-medium leading-tight text-left whitespace-normal break-words ${
+                  className={`text-xs font-medium leading-tight text-left whitespace-normal break-words ${
                     index <= currentStep ? "text-foreground" : "text-muted-foreground"
                   }`}
                   title={step}
@@ -62,7 +62,7 @@ const StepIndicator = ({ steps, currentStep, orientation = "horizontal", vertica
   }
 
   return (
-    <div className="h-[7vh] min-h-[52px] max-h-[72px] mb-4 pt-1 flex items-center justify-center overflow-visible">
+    <div className="min-h-[60px] mb-4 pt-1 flex items-center justify-center overflow-visible">
       <div className="flex items-start justify-center gap-[var(--step-indicator-gap)] w-full">
       {steps.map((step, index) => (
         <div key={step} className="flex items-center">
@@ -83,7 +83,7 @@ const StepIndicator = ({ steps, currentStep, orientation = "horizontal", vertica
               )}
             </div>
             <span
-              className={`mt-1 text-[clamp(10px,1.05vh,12px)] font-medium leading-tight text-center max-w-[90px] truncate ${
+              className={`mt-1 text-xs font-medium leading-tight text-center max-w-[90px] truncate ${
                 index <= currentStep
                   ? "text-foreground"
                   : "text-muted-foreground"

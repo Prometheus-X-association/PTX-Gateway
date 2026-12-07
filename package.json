@@ -28,7 +28,8 @@
     "test:workflow:backend": "deno task --config services/workflow-worker/deno.json test",
     "workflow:worker": "deno task --config services/workflow-worker/deno.json start",
     "test:workflow:worker": "node --test scripts/workflow-worker-regression.test.mjs",
-    "test:cost": "tsc --target ES2022 --module NodeNext --moduleResolution NodeNext --rewriteRelativeImportExtensions --outDir /tmp/ptx-gateway-cost-tests scripts/cost-engine-regression.test.ts supabase/functions/_shared/costEngine.ts supabase/functions/_shared/costTypes.ts && node --test /tmp/ptx-gateway-cost-tests/scripts/cost-engine-regression.test.js"
+    "test:service-chain": "tsc --target ES2022 --module NodeNext --moduleResolution NodeNext --rewriteRelativeImportExtensions --outDir /tmp/ptx-gateway-service-chain-tests scripts/service-chain-payload-regression.test.ts supabase/functions/_shared/serviceChainPayload.ts && echo '{\"type\":\"module\"}' > /tmp/ptx-gateway-service-chain-tests/package.json && node --test /tmp/ptx-gateway-service-chain-tests/scripts/service-chain-payload-regression.test.js",
+    "test:cost":"tsc --target ES2022 --module NodeNext --moduleResolution NodeNext --rewriteRelativeImportExtensions --outDir /tmp/ptx-gateway-cost-tests scripts/cost-engine-regression.test.ts supabase/functions/_shared/costEngine.ts supabase/functions/_shared/costTypes.ts && node --test /tmp/ptx-gateway-cost-tests/scripts/cost-engine-regression.test.js"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -92,7 +93,7 @@
     "@types/node": "^22.16.5",
     "@types/react": "^18.3.23",
     "@types/react-dom": "^18.3.7",
-    "@vitejs/plugin-react": "^6.1.1",
+    "@vitejs/plugin-react": "^6.1.2",
     "@vitejs/plugin-react-swc": "^4.3.0",
     "autoprefixer": "^10.4.21",
     "eslint": "^9.32.0",

@@ -27,6 +27,7 @@ import { applyOrganizationVisualizationSettings, getVisualizationSettingsFromOrg
 import { getParamValuesMap } from "@/types/dataspace";
 import { resolveOrganizationPlaceholders, resolveRuntimePlaceholder } from "@/utils/placeholders";
 import { resolveChatUploadConfig } from "@/utils/chatUploadConfig";
+import { credentialRef, embeddedCredentialSlot } from "@/utils/credentialRef";
 
 interface SelectedDataType {
   files: File[];
@@ -163,7 +164,7 @@ const parseServices = (data: Json | null): ServiceChain['services'] => {
 };
 
 // Helper to parse embedded resources array
-const parseEmbeddedResources = (data: Json | null): ServiceChain['embedded_resources'] => {
+const parseEmbeddedResources = (data: Json | null, chainId?: string): ServiceChain['embedded_resources'] => {
   if (!data || !Array.isArray(data)) return [];
   return data.map((r) => {
     if (typeof r === 'object' && r !== null && !Array.isArray(r)) {
@@ -181,10 +182,10 @@ const parseEmbeddedResources = (data: Json | null): ServiceChain['embedded_resou
         api_response_representation: parseApiResponseRepresentation(obj.api_response_representation as Json),
         visualization_type: obj.visualization_type ? String(obj.visualization_type) as 'upload_document' | 'manual_json_input' | 'data_api' : null,
         upload_url: obj.upload_url ? String(obj.upload_url) : null,
-        upload_authorization: obj.upload_authorization ? String(obj.upload_authorization) : null,
+        upload_authorization: credentialRef('chains', chainId, embeddedCredentialSlot(obj.service_index, 'upload', obj.resource_url), obj.upload_authorization),
         result_url_source: (String(obj.result_url_source || 'contract') as 'contract' | 'fallback' | 'custom'),
         custom_result_url: obj.custom_result_url ? String(obj.custom_result_url) : null,
-        result_authorization: obj.result_authorization ? String(obj.result_authorization) : null,
+        result_authorization: credentialRef('chains', chainId, embeddedCredentialSlot(obj.service_index, 'result', obj.resource_url), obj.result_authorization),
         result_query_params: Array.isArray(obj.result_query_params)
           ? obj.result_query_params
               .map((p) => {
@@ -920,7 +921,7 @@ const OrgGatewayContent = ({
 
       <div className="relative z-10 container mx-auto px-4 py-5 max-w-[90vw]">
         {/* Header with User Menu */}
-        <header className="text-center mb-4 relative h-[clamp(96px,15vh,140px)] overflow-hidden flex flex-col justify-center">
+        <header className="text-center mb-4 relative min-h-[120px] py-2 flex flex-col justify-center">
           {isAuthenticated && (
             <div className="absolute top-0 right-0">
               <UserMenu />
@@ -929,13 +930,13 @@ const OrgGatewayContent = ({
 
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 mb-2 mx-auto">
             <Sparkles className="w-4 h-4 text-primary" />
-            <span className="text-[clamp(11px,1.2vh,13px)] text-primary font-medium">{organization.name}</span>
+            <span className="text-[13px] text-primary font-medium">{organization.name}</span>
           </div>
-          <h1 className="text-[clamp(1.35rem,2.9vh,2.2rem)] font-bold mb-1 leading-tight">
+          <h1 className="text-[1.75rem] md:text-[2.2rem] font-bold mb-1 leading-tight">
             Transform Your Data Into{" "}
             <span className="gradient-text">Insights</span>
           </h1>
-          <p className="text-[clamp(11px,1.35vh,15px)] text-muted-foreground max-w-2xl mx-auto leading-snug">
+          <p className="text-sm md:text-[15px] text-muted-foreground max-w-2xl mx-auto leading-snug">
             Upload your data, select your analysis type, and let our platform
             generate actionable insights in minutes
           </p>
@@ -966,7 +967,9 @@ const OrgGatewayContent = ({
               <div
                 className="relative pr-4"
                 style={{
-                  height: `calc(100dvh - clamp(96px, 15vh, 140px) - (2 * ${verticalRailGap}))`,
+                  height: `calc(100dvh - 120px - (2 * ${verticalRailGap}))`,
+                  minHeight: "240px",
+                  overflowY: "auto",
                 }}
               >
                 <div className="absolute right-0 top-0 w-px bg-border/60" style={{ bottom: verticalRailGap }} />
@@ -981,7 +984,7 @@ const OrgGatewayContent = ({
           ) : null}
           <main
             key={`${currentStep}-${isVerticalProgress ? "vertical" : "horizontal"}`}
-            className={`glass-card p-8 text-[clamp(11px,1.25vh,14px)] leading-relaxed ${stepTransitionClass}`}
+            className={`glass-card p-8 text-sm leading-relaxed ${stepTransitionClass}`}
           >
           {currentStepName === "Config" && (
             <DataspaceConfigPage onNext={() => goToStep(getStepIndex("Select Type"))} />
@@ -1142,7 +1145,7 @@ const OrgGateway = () => {
         // Fetch organization
         const { data: orgData, error: orgError } = await supabase
           .from("organizations")
-          .select("id, name, slug, settings")
+          .select("id, name, slug")
           .eq("slug", slug.toLowerCase())
           .eq("is_active", true)
           .maybeSingle();
@@ -1155,8 +1158,22 @@ const OrgGateway = () => {
           return;
         }
 
+        // settings is not publicly readable (it holds embed tokens); the theme
+        // comes from a function that returns only settings.visualization.
+        const { data: publicVisualization, error: visualizationError } = await (
+          supabase as unknown as {
+            rpc: (
+              fn: string,
+              args: Record<string, unknown>,
+            ) => Promise<{ data: unknown; error: { message: string } | null }>;
+          }
+        ).rpc("get_public_org_visualization", { org_slug: orgData.slug });
+        if (visualizationError) {
+          console.warn("Failed to load organization theme settings:", visualizationError.message);
+        }
+
         const themeCleanup = await applyOrganizationVisualizationSettings(
-          getVisualizationSettingsFromOrgSettings(orgData.settings)
+          getVisualizationSettingsFromOrgSettings({ visualization: publicVisualization })
         );
 
         if (!mounted) {
@@ -1226,7 +1243,7 @@ const OrgGateway = () => {
             pdc_url: pdcData.pdc_url,
             bearer_token_secret_name: pdcData.bearer_token_secret_name,
             fallback_result_url: pdcData.fallback_result_url,
-            fallback_result_authorization: (pdcData as unknown as { fallback_result_authorization?: string }).fallback_result_authorization ?? null,
+            fallback_result_authorization: credentialRef('configs', pdcData.id, 'fallback_result', (pdcData as unknown as { fallback_result_authorization?: string }).fallback_result_authorization),
             is_active: pdcData.is_active ?? true,
             organization_id: pdcData.organization_id,
             export_api_configs: exportConfigs,
@@ -1278,10 +1295,10 @@ const OrgGateway = () => {
               visualization_type: r.visualization_type,
               organization_id: r.organization_id,
               upload_url: r.upload_url ?? null,
-              upload_authorization: r.upload_authorization ?? null,
+              upload_authorization: credentialRef('params', r.id, 'upload', r.upload_authorization),
               result_url_source: (r as unknown as { result_url_source?: string }).result_url_source as 'contract' | 'fallback' | 'custom' ?? 'contract',
               custom_result_url: (r as unknown as { custom_result_url?: string }).custom_result_url ?? null,
-              result_authorization: (r as unknown as { result_authorization?: string }).result_authorization ?? null,
+              result_authorization: credentialRef('params', r.id, 'result', (r as unknown as { result_authorization?: string }).result_authorization),
               result_query_params: ((r as unknown as { result_query_params?: Array<{ paramName: string; paramValue: string }> }).result_query_params) ?? [],
               visible_for_software_ids: ((r as unknown as { visible_for_software_ids?: string[] | null }).visible_for_software_ids) ?? [],
             }));
@@ -1310,10 +1327,10 @@ const OrgGateway = () => {
             visualization_type: c.visualization_type,
             organization_id: c.organization_id,
             config_id: c.config_id,
-            embedded_resources: parseEmbeddedResources(c.embedded_resources),
+            embedded_resources: parseEmbeddedResources(c.embedded_resources, c.id),
             result_url_source: (c.result_url_source as 'contract' | 'fallback' | 'custom') ?? 'contract',
             custom_result_url: c.custom_result_url ?? null,
-            result_authorization: c.result_authorization ?? null,
+            result_authorization: credentialRef('chains', c.id, 'result', c.result_authorization),
             result_query_params: (c.result_query_params as Array<{ paramName: string; paramValue: string }>) ?? [],
           }));
           setServiceChains(chains);

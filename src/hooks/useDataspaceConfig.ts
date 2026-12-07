@@ -1,6 +1,7 @@
 // Hook to fetch dataspace configuration from backend
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { credentialRef, embeddedCredentialSlot } from "@/utils/credentialRef";
 import {
   DataspaceConfig,
   PdcConfig,
@@ -71,7 +72,7 @@ const parseServices = (data: Json | null): ServiceChainService[] => {
 };
 
 // Helper to parse embedded resources array
-const parseEmbeddedResources = (data: Json | null): ServiceChainEmbeddedResource[] => {
+const parseEmbeddedResources = (data: Json | null, chainId?: string): ServiceChainEmbeddedResource[] => {
   if (!data || !Array.isArray(data)) return [];
   return data.map((r) => {
     if (typeof r === 'object' && r !== null && !Array.isArray(r)) {
@@ -89,10 +90,10 @@ const parseEmbeddedResources = (data: Json | null): ServiceChainEmbeddedResource
         api_response_representation: parseApiResponseRepresentation(obj.api_response_representation as Json),
         visualization_type: obj.visualization_type ? String(obj.visualization_type) as 'upload_document' | 'manual_json_input' | 'data_api' : null,
         upload_url: obj.upload_url ? String(obj.upload_url) : null,
-        upload_authorization: obj.upload_authorization ? String(obj.upload_authorization) : null,
+        upload_authorization: credentialRef('chains', chainId, embeddedCredentialSlot(obj.service_index, 'upload', obj.resource_url), obj.upload_authorization),
         result_url_source: (String(obj.result_url_source || 'contract') as 'contract' | 'fallback' | 'custom'),
         custom_result_url: obj.custom_result_url ? String(obj.custom_result_url) : null,
-        result_authorization: obj.result_authorization ? String(obj.result_authorization) : null,
+        result_authorization: credentialRef('chains', chainId, embeddedCredentialSlot(obj.service_index, 'result', obj.resource_url), obj.result_authorization),
         result_query_params: Array.isArray(obj.result_query_params)
           ? obj.result_query_params
               .map((p) => {
@@ -340,7 +341,7 @@ export const useDataspaceConfig = (
             pdc_url: pdcData.pdc_url,
             bearer_token_secret_name: pdcData.bearer_token_secret_name,
             fallback_result_url: pdcData.fallback_result_url,
-            fallback_result_authorization: (pdcData as unknown as { fallback_result_authorization?: string }).fallback_result_authorization ?? null,
+            fallback_result_authorization: credentialRef('configs', pdcData.id, 'fallback_result', (pdcData as unknown as { fallback_result_authorization?: string }).fallback_result_authorization),
             is_active: pdcData.is_active ?? true,
             organization_id: pdcData.organization_id,
             export_api_configs: exportApiConfigs,
@@ -387,10 +388,10 @@ export const useDataspaceConfig = (
           visualization_type: r.visualization_type,
           organization_id: r.organization_id,
           upload_url: r.upload_url ?? null,
-          upload_authorization: r.upload_authorization ?? null,
+          upload_authorization: credentialRef('params', r.id, 'upload', r.upload_authorization),
           result_url_source: (r as unknown as { result_url_source?: string }).result_url_source as 'contract' | 'fallback' | 'custom' ?? 'contract',
           custom_result_url: (r as unknown as { custom_result_url?: string }).custom_result_url ?? null,
-          result_authorization: (r as unknown as { result_authorization?: string }).result_authorization ?? null,
+          result_authorization: credentialRef('params', r.id, 'result', (r as unknown as { result_authorization?: string }).result_authorization),
           result_query_params: ((r as unknown as { result_query_params?: Array<{ paramName: string; paramValue: string }> }).result_query_params) ?? [],
           visible_for_software_ids: ((r as unknown as { visible_for_software_ids?: string[] | null }).visible_for_software_ids) ?? [],
         }));
@@ -408,10 +409,10 @@ export const useDataspaceConfig = (
         visualization_type: c.visualization_type,
         organization_id: c.organization_id,
         config_id: c.config_id,
-        embedded_resources: parseEmbeddedResources((c as unknown as { embedded_resources?: Json }).embedded_resources),
+        embedded_resources: parseEmbeddedResources((c as unknown as { embedded_resources?: Json }).embedded_resources, c.id),
         result_url_source: ((c as unknown as { result_url_source?: string }).result_url_source as 'contract' | 'fallback' | 'custom') ?? 'contract',
         custom_result_url: (c as unknown as { custom_result_url?: string }).custom_result_url ?? null,
-        result_authorization: (c as unknown as { result_authorization?: string }).result_authorization ?? null,
+        result_authorization: credentialRef('chains', c.id, 'result', (c as unknown as { result_authorization?: string }).result_authorization),
         result_query_params: ((c as unknown as { result_query_params?: Array<{ paramName: string; paramValue: string }> }).result_query_params) ?? [],
       }));
 

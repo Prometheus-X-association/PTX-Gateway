@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { publicExportApis } from "../_shared/publicExportApis.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -229,8 +230,21 @@ const buildGatewayFeaturesForEmbed = (features: unknown): Record<string, unknown
   if (Object.keys(analyticsPage).length > 0) {
     gatewayFeatures.analyticsPage = analyticsPage;
   }
-  if (Object.keys(resultPage).length > 0) {
-    gatewayFeatures.resultPage = resultPage;
+  // Same public subset as pdc-auth: export endpoints without their
+  // authorization/OIDC secrets (result-proxy resolves those server-side),
+  // and no oidcClients at all.
+  const publicResultPage: Record<string, unknown> = {};
+  if (Array.isArray(resultPage.exportApiConfigs)) {
+    publicResultPage.exportApiConfigs = publicExportApis(resultPage.exportApiConfigs);
+  }
+  if (Array.isArray(resultPage.customVisualizations)) {
+    publicResultPage.customVisualizations = resultPage.customVisualizations;
+  }
+  if (Array.isArray(resultPage.customVisualizationLibraryBundles)) {
+    publicResultPage.customVisualizationLibraryBundles = resultPage.customVisualizationLibraryBundles;
+  }
+  if (Object.keys(publicResultPage).length > 0) {
+    gatewayFeatures.resultPage = publicResultPage;
   }
   if (Object.keys(dataSelection).length > 0) {
     gatewayFeatures.dataSelection = dataSelection;

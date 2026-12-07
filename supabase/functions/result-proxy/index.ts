@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { resolveSavedExportApi } from "../_shared/savedExportApi.ts";
+import { assertPublicTarget, CredentialError, resolveForwardAuthorization } from "../_shared/resourceCredentials.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -42,9 +43,10 @@ serve(async (req) => {
   try {
     // Get target URL and authorization from headers
     let resultUrl = req.headers.get('x-result-url');
-    let resultAuth = normalizeAuthorizationHeader(req.headers.get('x-result-authorization'));
+    let resultAuth: string | null = null;
     let resultMethod = req.headers.get('x-result-method') || 'GET';
-    if (req.headers.has('x-export-api-id')) {
+    const isSavedExport = req.headers.has('x-export-api-id');
+    if (isSavedExport) {
       if (req.method !== 'POST') {
         return new Response(JSON.stringify({ error: 'Export requires POST' }), { status: 405, headers: corsHeaders });
       }
@@ -59,13 +61,6 @@ serve(async (req) => {
         });
       }
     }
-
-    console.log('Result proxy request received:', {
-      method: req.method,
-      targetMethod: resultMethod,
-      hasResultUrl: !!resultUrl,
-      hasResultAuth: !!resultAuth,
-    });
 
     if (!resultUrl) {
       return new Response(
@@ -82,6 +77,32 @@ serve(async (req) => {
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
+
+    // Browser-supplied target: stored credentials arrive as a reference and are
+    // resolved server-side, only for origins configured on the owning resource.
+    if (!isSavedExport) {
+      try {
+        assertPublicTarget(resultUrl);
+        resultAuth = normalizeAuthorizationHeader(
+          await resolveForwardAuthorization(req.headers.get('x-result-authorization'), resultUrl),
+        );
+      } catch (error) {
+        if (error instanceof CredentialError) {
+          console.warn('Result proxy refused:', error.message);
+          return new Response(
+            JSON.stringify({ error: error.message }),
+            { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+        throw error;
+      }
+    }
+
+    console.log('Result proxy request received:', {
+      method: req.method,
+      targetMethod: resultMethod,
+      hasResultAuth: !!resultAuth,
+    });
 
     // Log the request (without sensitive data)
     console.log('Processing result fetch request:', {
