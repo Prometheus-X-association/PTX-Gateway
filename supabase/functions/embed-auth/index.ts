@@ -288,9 +288,11 @@ serve(async (req) => {
         });
       }
 
-      const orgClient = createClient(supabaseUrl, supabaseAnonKey);
       const serviceClient = createClient(supabaseUrl, supabaseServiceRoleKey);
-      const { data: org, error: orgError } = await orgClient
+      // organizations.settings (token hashes, allowed origins) is not readable
+      // by anon (migration 20261123100000), so read it server-side. Only the
+      // validation result, visualization and filtered features are returned.
+      const { data: org, error: orgError } = await serviceClient
         .from("organizations")
         .select("id, slug, settings, is_active")
         .eq("slug", org_slug.toLowerCase())
